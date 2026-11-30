@@ -3,8 +3,9 @@
 The paper's scenes show pilgrims in white ihram. This copies the Fuel model the spawner
 has used so far (same mesh, size and origin, so standing and lying poses are unchanged)
 into src/agentic_uav_bringup/worlds/models/ihram_person/ and recolours every texture:
-skin and hair keep their colour, everything else (shirt, trousers, shoes) becomes
-off-white cloth with its shading kept. The sim container finds it as
+only clothing textures change (blue denim and light fabric become off-white, shading
+kept); skin, hair, eyes and normal maps are left alone, and every mesh and texture
+reference is pointed at the local copy. The sim container finds it as
 model://ihram_person (GZ_SIM_RESOURCE_PATH includes /worlds/models).
 
 Run once in the agent container (it has numpy and OpenCV, and writes to ./src):
@@ -47,18 +48,68 @@ def rewrite_text(text: str, old_name: str, new_name: str) -> str:
     return text
 
 
+NOT_CLOTH_NAMES = re.compile(r"norm|nrm|bump|hair|eye|brow|lash|teeth|tooth|tongue|skin|head|face", re.I)
+
+
+def is_normal_map(bgr) -> bool:
+    """Tangent-space normal maps are mostly (128, 128, 255): bluish-purple, blue high."""
+    b, g, r = (float(c) for c in bgr.reshape(-1, 3).mean(axis=0))
+    return b > 180 and abs(r - g) < 40 and b - max(r, g) > 50
+
+
 def cloth_mask(bgr):
-    """True where the texture is clothing (not skin, not hair)."""
+    """True where the texture is clothing: blue denim, or white/light grey fabric.
+
+    Defined positively, so skin, hair (dark), eyes, lips and gums are never touched.
+    """
     import cv2
     import numpy as np
     hsv = cv2.cvtColor(bgr, cv2.COLOR_BGR2HSV)
     h, s, v = hsv[..., 0].astype(int), hsv[..., 1].astype(int), hsv[..., 2].astype(int)
-    skin = ((h <= 25) | (h >= 170)) & (s >= 40) & (s <= 210) & (v >= 60)
-    hair = (v < 55) & ~((h >= 90) & (h <= 130) & (s >= 60))     # dark, not dark denim
-    mask = ~(skin | hair)
-    # Clean speckles so cloth edges do not leave skin-coloured dots.
+    denim = (h >= 90) & (h <= 135) & (s >= 50)
+    light = (s < 40) & (v >= 150)
+    mask = (denim | light).astype(np.uint8)
+    # Close small holes (seams, fold shadows) inside clothing, drop isolated dots.
     k = np.ones((3, 3), np.uint8)
-    return cv2.morphologyEx(mask.astype(np.uint8), cv2.MORPH_OPEN, k).astype(bool)
+    mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, k)
+    return mask.astype(bool)
+
+
+def texture_is_cloth(path: str, bgr, min_fraction: float = 0.3) -> bool:
+    """Recolour a texture only if it is clothing: not a normal map, not a hair/eye/skin
+    texture by name, and a fair share of its pixels look like fabric."""
+    if NOT_CLOTH_NAMES.search(os.path.basename(path)) or is_normal_map(bgr):
+        return False
+    return cloth_mask(bgr).mean() >= min_fraction
+
+
+def localise_refs(text: str, kind: str, file_dir: str, dest: str, files: dict, new_name: str):
+    """Point every file reference at a file of the local copy, found by its base name.
+
+    kind "sdf": <uri> values become model://<new_name>/<path in the model>.
+    kind "dae": <init_from> image paths become paths relative to the .dae file.
+    Returns (new text, [(old, new), ...]).
+    """
+    changes = []
+    tag = "uri" if kind == "sdf" else "init_from"
+
+    def fix(m):
+        old = m.group(1).strip()
+        base = os.path.basename(urllib.parse.unquote(old.replace("\\", "/")))
+        target = files.get(base.lower())
+        if target is None:
+            return m.group(0)
+        if kind == "sdf":
+            new = f"model://{new_name}/" + os.path.relpath(target, dest).replace(os.sep, "/")
+        else:
+            if os.path.exists(os.path.join(file_dir, urllib.parse.unquote(old))):
+                return m.group(0)
+            new = os.path.relpath(target, file_dir).replace(os.sep, "/")
+        if new != old:
+            changes.append((old, new))
+        return f"<{tag}>{new}</{tag}>"
+
+    return re.sub(rf"<{tag}>(.*?)</{tag}>", fix, text, flags=re.S), changes
 
 
 def recolour(bgr):
@@ -107,14 +158,29 @@ def main() -> int:
             shutil.move(os.path.join(inner, e), dest)
         os.rmdir(inner)
 
-    for path in glob.glob(os.path.join(dest, "**", "*"), recursive=True):
-        if path.lower().endswith((".sdf", ".config", ".dae", ".mtl")):
-            with open(path, encoding="utf-8", errors="replace") as f:
-                text = f.read()
-            new = rewrite_text(text, FUEL_NAME, NAME)
-            if new != text:
-                with open(path, "w", encoding="utf-8") as f:
-                    f.write(new)
+    all_files = [p for p in glob.glob(os.path.join(dest, "**", "*"), recursive=True) if os.path.isfile(p)]
+    files = {os.path.basename(p).lower(): p for p in all_files}
+    for path in all_files:
+        low = path.lower()
+        if not low.endswith((".sdf", ".config", ".dae", ".mtl")):
+            continue
+        with open(path, encoding="utf-8", errors="replace") as f:
+            text = f.read()
+        new = rewrite_text(text, FUEL_NAME, NAME)
+        changes = []
+        if low.endswith(".sdf"):
+            new, changes = localise_refs(new, "sdf", os.path.dirname(path), dest, files, NAME)
+        elif low.endswith(".dae"):
+            new, changes = localise_refs(new, "dae", os.path.dirname(path), dest, files, NAME)
+        if new != text:
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(new)
+        for old, nw in changes:
+            print(f"[ihram] {os.path.relpath(path, dest)}: {old} -> {nw}")
+        if low.endswith(".sdf"):
+            for uri in re.findall(r"<uri>(.*?)</uri>", new, flags=re.S):
+                print(f"[ihram] {os.path.relpath(path, dest)} uri: {uri.strip()}")
+    print("[ihram] files: " + ", ".join(sorted(os.path.relpath(p, dest) for p in all_files)))
 
     textures = [p for p in glob.glob(os.path.join(dest, "**", "*"), recursive=True)
                 if p.lower().endswith((".png", ".jpg", ".jpeg")) and "thumbnail" not in p.lower()]
@@ -125,6 +191,9 @@ def main() -> int:
     for p in textures:
         bgr = cv2.imread(p, cv2.IMREAD_COLOR)
         if bgr is None:
+            continue
+        if not texture_is_cloth(p, bgr):
+            print(f"[ihram] {os.path.relpath(p, dest)}: kept (not clothing)")
             continue
         out, m = recolour(bgr)
         cv2.imwrite(p, out)
