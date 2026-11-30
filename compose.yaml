@@ -78,6 +78,8 @@ services:
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       # Model the llm service serves; reasoning_node asks for the same one.
       LLM_MODEL: ${LLM_MODEL:-qwen3-vl:8b}
+      # Same world as the sim: the camera bridge topics carry its name.
+      PX4_GZ_WORLD: ${PX4_GZ_WORLD:-search_and_rescue}
       # Context window the llm service runs with; reasoning_node warns near it.
       LLM_CONTEXT: ${LLM_CONTEXT:-16384}
       REBUILD_ON_START: ${REBUILD_ON_START:-1}

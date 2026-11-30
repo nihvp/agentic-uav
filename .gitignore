@@ -9,6 +9,9 @@ log/
 .env
 data/
 # Experiment captures and results (large; the scene set itself is committed).
-experiments/*/captures/
-experiments/*/results/
+experiments/*/captures*/
+experiments/*/results*/
 experiments/paper/demo/
+
+# Generated on the VM by agentic_uav.experiment.make_ihram_person (derived from a Fuel model).
+src/agentic_uav_bringup/worlds/models/ihram_person/

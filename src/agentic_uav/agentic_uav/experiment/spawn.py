@@ -11,6 +11,7 @@ the `gz` CLI only.
 
 import argparse
 import math
+import os
 import subprocess
 import sys
 import time
@@ -18,7 +19,10 @@ from typing import List
 
 from agentic_uav.experiment.scenes import LYING, Person, load
 
-PERSON_URI = "https://fuel.gazebosim.org/1.0/OpenRobotics/models/Standing person"
+FUEL_PERSON_URI = "https://fuel.gazebosim.org/1.0/OpenRobotics/models/Standing person"
+# White-clothed copy of the same model for the hajj_sar world (make_ihram_person.py).
+IHRAM_PERSON_URI = "model://ihram_person"
+PERSON_URI = FUEL_PERSON_URI
 # The standing model's origin is at its feet. Lying = rolled 90 deg onto its back; the
 # body then extends ~BODY_LENGTH from the feet, and LYING_Z lifts it clear of the ground.
 BODY_LENGTH = 1.7
@@ -87,10 +91,14 @@ def clear(world: str, attempts: int = 3) -> int:
     return removed
 
 
-def spawn(world: str, people: List[Person], timeout_ms: int = 60000):
+def default_person_uri(world: str) -> str:
+    return IHRAM_PERSON_URI if world == "hajj_sar" else FUEL_PERSON_URI
+
+
+def spawn(world: str, people: List[Person], uri: str = PERSON_URI, timeout_ms: int = 60000):
     # The first spawn downloads the model from Fuel (cached afterwards), hence the long timeout.
     for p in people:
-        sdf = person_sdf(p).replace('"', '\\"')
+        sdf = person_sdf(p, uri).replace('"', '\\"')
         out = _gz(["service", "-s", f"/world/{world}/create", "--reqtype", "gz.msgs.EntityFactory",
                    "--reptype", "gz.msgs.Boolean", "--timeout", str(timeout_ms),
                    "--req", f'sdf: "{sdf}"'], timeout_ms / 1000 + 10)
@@ -123,7 +131,9 @@ def main() -> int:
     ap.add_argument("--scenes", default="/experiments/paper/scenes.json")
     ap.add_argument("--scene", type=int, help="scene id to spawn (clears the previous one)")
     ap.add_argument("--clear", action="store_true", help="only remove experiment people")
-    ap.add_argument("--world", default="search_and_rescue")
+    ap.add_argument("--world", default=os.environ.get("PX4_GZ_WORLD", "search_and_rescue"))
+    ap.add_argument("--person-uri", help="person model (default: model://ihram_person in hajj_sar, "
+                                          "the Fuel Standing person elsewhere)")
     ap.add_argument("--wait", type=float, default=180.0,
                     help="seconds to wait for the models to appear (first run downloads from Fuel)")
     a = ap.parse_args()
@@ -140,7 +150,7 @@ def main() -> int:
     if scene is None:
         print(f"[spawn] no scene {a.scene} in {a.scenes}", file=sys.stderr)
         return 1
-    spawn(a.world, scene.people)
+    spawn(a.world, scene.people, a.person_uri or default_person_uri(a.world))
     missing = wait_for([p.name for p in scene.people], a.wait)
     # Exactly this scene's people: a leftover from an earlier scene would join the sample.
     extra = sorted(set(experiment_models(list_models())) - {p.name for p in scene.people})

@@ -58,6 +58,8 @@ GZ_ENV="${PX4_DIR}/build/px4_sitl_default/rootfs/gz_env.sh"   # model/world/plug
 set +u   # gz_env.sh appends to possibly unset GZ_SIM_* variables
 # shellcheck disable=SC1090
 source "${GZ_ENV}"
+# Our models (sand_ground, ihram_person) for model:// URIs, in the server and the GUI.
+export GZ_SIM_RESOURCE_PATH="/worlds/models:${GZ_SIM_RESOURCE_PATH:-}"
 set -u
 gz sim --verbose="${GZ_VERBOSE:-1}" -r -s --headless-rendering "${PX4_GZ_WORLDS}/${WORLD}.sdf" &
 GZ_PID=$!

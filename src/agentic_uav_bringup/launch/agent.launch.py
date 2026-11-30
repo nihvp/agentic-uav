@@ -5,6 +5,7 @@ uXRCE-DDS (PX4 topics) and gz-transport (camera bridge).
 """
 
 import os
+import tempfile
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
@@ -18,6 +19,15 @@ def generate_launch_description():
     share = get_package_share_directory("agentic_uav_bringup")
     params = os.path.join(share, "config", "params.yaml")
     bridge = os.path.join(share, "config", "gz_bridge.yaml")
+    # The camera topics carry the world name; gz_bridge.yaml is written for
+    # search_and_rescue, so point it at the world the sim runs (PX4_GZ_WORLD).
+    world = os.environ.get("PX4_GZ_WORLD", "search_and_rescue")
+    if world != "search_and_rescue":
+        with open(bridge) as f:
+            text = f.read().replace("/world/search_and_rescue/", f"/world/{world}/")
+        bridge = os.path.join(tempfile.gettempdir(), f"gz_bridge_{world}.yaml")
+        with open(bridge, "w") as f:
+            f.write(text)
 
     layers = ["action", "perception", "reasoning", "learning"]
     args = [DeclareLaunchArgument(f"{name}", default_value="true") for name in layers]

@@ -7,10 +7,13 @@
 # and stays airborne between scenes. Scenes already captured (meta.json present) are
 # skipped, so the script can be re-run after a failure; delete a scene's directory to
 # capture it again.
+# CAPTURES=captures_hajj scripts/capture_scenes.sh   writes experiments/paper/captures_hajj/
+# instead (use it with PX4_GZ_WORLD=hajj_sar, so the grey-world captures are kept).
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
-OUT=experiments/paper/captures
+CAPTURES="${CAPTURES:-captures}"
+OUT="experiments/paper/${CAPTURES}"
 mkdir -p "$OUT"
 if [[ $# -gt 0 ]]; then IDS=("$@"); else IDS=($(seq 1 44)); fi
 
@@ -26,7 +29,7 @@ for id in "${IDS[@]}"; do
   if ! docker compose exec -T sim python3 -m agentic_uav.experiment.spawn --scene "$id"; then
     failed+=("$id"); continue
   fi
-  if ! exec_agent "python3 -m agentic_uav.experiment.capture --scene $id"; then
+  if ! exec_agent "python3 -m agentic_uav.experiment.capture --scene $id --out /experiments/paper/${CAPTURES}"; then
     failed+=("$id"); continue
   fi
   # Gazebo's true drone pose, for evaluation only (how far PX4's estimate was off).
