@@ -64,6 +64,38 @@ Repeatability: a second run of the same model on the same frames gave the same v
 on 43 of 44 scenes. On the 44th (scene 18) the reply was not valid JSON after 159 s,
 which the scorer counts as a miss.
 
+### Faster models (2026-11-30)
+
+The same 44 frames, analysed again with the paper's own local model and with the
+non-thinking build of our model (`scripts/rerun_models.sh`):
+
+| Metric | `gemma3:4b` (paper's local model) | `qwen3-vl:8b-instruct` | `qwen3-vl:8b` (thinking, above) |
+|---|---|---|---|
+| Processing time, mean (SD) | **1.56 s (0.15)** [paper: 1.48 s (0.58)] | 1.92 s (0.20) | 21.6 s (10.1) |
+| Completion tokens, mean | 129 | 94 | 2,139 |
+| Detection confidence, mean | 0.898 | 0.982 | 0.940 |
+| ARR / CAR | 100% / 100% | 100% / 100% | 100% / 100% |
+| Situation correct | 42/44 (95.5%) | 44/44 (100%) | 44/44 (100%) |
+| Emergencies caught | 20/22 | 22/22 | 22/22 |
+| False alarms | 0/22 | 0/22 | 0/22 |
+| Person count, mean abs error | 0.34 | 0.25 | 0.20 |
+
+* **The paper's local-model speed reproduces**: `gemma3:4b` took 1.56 s per sample
+  against the paper's 1.48 s. Our earlier 21.6 s came from the thinking model, not the
+  pipeline.
+* **Thinking bought nothing on these scenes**: the instruct build was 11x faster
+  (1.9 s vs 21.6 s, Mann-Whitney p < 0.001) with the same verdict on every scene. The
+  scenes are too easy to show what reasoning is worth (see Limitations).
+* **The paper's model is the weakest here**: `gemma3:4b` missed 2 of 22 emergencies.
+  Its count error (0.34) is close to YOLO's (0.36), consistent with it repeating the
+  YOLO count it is given.
+* Self-reported confidence does not track correctness: the instruct build reports 0.98
+  and `gemma3:4b` 0.90; neither is calibrated.
+* The Tukey test pools the variance of all five systems, which the thinking runs
+  inflate (SD up to 23 s), so it calls 1.5 s vs 0.018 s "not significant". The groups
+  are not normal (Shapiro-Wilk), so the scorer uses Mann-Whitney, which is significant
+  for every agentic system vs YOLO.
+
 ## What this shows
 
 * **The paper's main claim reproduces with a local model**: the agentic system adds
@@ -74,16 +106,17 @@ which the scorer counts as a miss.
   ([frame and replies](figures/paper/examples.md)): YOLO found 12 of the 13 people; the
   model counted 13 and reported "a person lying motionless on the ground to the left of
   the crowd", recommending ALERT_EMERGENCY_SERVICES.
-* **Speed is the cost**: 22 s per sample here, against the paper's 1.5 s for its local
-  model. The diagnostics explain it: `qwen3-vl:8b` writes about 2,100 tokens of
-  reasoning before its answer, and the length varies (6-159 s per sample).
+* **Speed is the cost of thinking, not of the agentic design**: the thinking model
+  took 22 s per sample (about 2,100 tokens of reasoning, 6-159 s per sample); without
+  thinking the same model takes 1.9 s, and the paper's `gemma3:4b` 1.56 s, matching the
+  paper's 1.48 s.
 
 ## Limitations
 
 * **Easy scenes**: one clearly isolated person lying on bare ground. Perfect accuracy
   partly reflects that; YOLO also found people in every frame, unlike the paper's 75%.
-* **One agentic system**: no cloud GPT-4 tier (local only, by choice). The paper's own
-  local model (`gemma3:4b`) and a non-thinking build are not run yet.
+* **Local models only**: no cloud GPT-4 tier (by choice). Three local models were run:
+  `qwen3-vl:8b` (thinking and instruct builds) and the paper's `gemma3:4b`.
 * **Different people**: generic Gazebo person models, not a Hajj crowd.
 * **Independent-samples statistics**, as in the paper, although all systems saw the
   same frames; paired tests would be stricter.
@@ -105,7 +138,7 @@ which the scorer counts as a miss.
 
 1. Harder scenes: a lying person close to or partly hidden by the crowd, sitting
    people, other altitudes, so that correctness separates the systems.
-2. More systems: the paper's own `gemma3:4b`, and a non-thinking `qwen3-vl` build for
-   the speed/accuracy trade-off.
+2. ~~More systems: the paper's own `gemma3:4b`, and a non-thinking `qwen3-vl` build~~
+   (done, see "Faster models").
 3. The response step end to end: land-and-deploy and an alert message for detected
    emergencies.
