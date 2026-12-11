@@ -4,6 +4,9 @@ A five-layer agentic UAV stack (perception, reasoning, action, integration, lear
 on ROS 2 Jazzy, PX4 SITL and Gazebo Harmonic, run with Docker Compose on a remote
 Ubuntu VM with an NVIDIA GPU, with a local LLM served by Ollama.
 
+> **Why it is built this way:** see the architecture decision records in
+> [docs/adr/](docs/adr/README.md).
+
 > **Status: rebuild in progress.** The v0 prototype is preserved on branch
 > `archive/v0`. See [docs/REBUILD_PLAN.md](docs/REBUILD_PLAN.md) for the phases and
 > what is implemented so far.
@@ -27,6 +30,7 @@ src/agentic_uav_interfaces/      msgs, srvs, actions
 src/agentic_uav/                 Python nodes, one sub-package per layer, unit tests in test/
 src/agentic_uav_bringup/         launch, params, Gazebo bridge config, worlds
 docs/REBUILD_PLAN.md             architecture and phased plan
+docs/adr/                        architecture decision records (why it is built this way)
 ```
 
 ## Run on the VM
