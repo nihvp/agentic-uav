@@ -15,3 +15,6 @@ experiments/paper/demo/
 
 # Generated on the VM by agentic_uav.experiment.make_ihram_person (derived from a Fuel model).
 src/agentic_uav_bringup/worlds/models/ihram_person/
+
+# Personal explainer page (published as an artifact)
+docs/explainer/
