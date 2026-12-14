@@ -33,10 +33,15 @@ def generate_launch_description():
     args = [DeclareLaunchArgument(f"{name}", default_value="true") for name in layers]
     args.append(DeclareLaunchArgument("bridge", default_value="true"))
 
+    # The colour detector's HSV classes are tuned to search_and_rescue's coloured props;
+    # in another world they match nothing real (in hajj_sar the warm-lit sand is close to
+    # the "survivor" orange), so perception uses YOLO person detection only there.
+    overrides = {"perception": [{"detector": "yolo"}]} if world != "search_and_rescue" else {}
+
     def layer(name):
         return Node(
             package="agentic_uav", executable=f"{name}_node", name=f"{name}_node",
-            parameters=[params], output="screen",
+            parameters=[params, *overrides.get(name, [])], output="screen",
             condition=IfCondition(LaunchConfiguration(name)),
         )
 

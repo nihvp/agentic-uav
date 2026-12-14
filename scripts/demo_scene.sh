@@ -12,7 +12,6 @@ cd "$(dirname "$0")/.."
 
 SCENE=${1:-1}
 DEMO=experiments/paper/demo
-MODEL=${LLM_MODEL:-qwen3-vl:8b}
 
 exec_agent() {
   docker compose exec -T agent bash -c "source /ws/install/setup.bash && $*"
@@ -31,7 +30,9 @@ FRAME=$(printf "%s/captures/scene_%02d/rgb_0.png" "$DEMO" "$SCENE")
 step "3/5 The frame the systems see: $FRAME"
 (xdg-open "$FRAME" >/dev/null 2>&1 &)
 
-step "4/5 Vision model ($MODEL) analyses the frame with YOLO's detections (thinks first: 10-40 s)"
+# The model the agent container uses (LLM_MODEL from .env), not this shell's environment.
+MODEL=$(docker compose exec -T agent printenv LLM_MODEL 2>/dev/null | tr -d '\r')
+step "4/5 Vision model (${MODEL:-default}) analyses the frame with YOLO's detections (a few seconds; a thinking model 10-40 s)"
 exec_agent "python3 -m agentic_uav.experiment.analyse --system agentic \
   --captures /experiments/paper/demo/captures --results /experiments/paper/demo/results --only $SCENE" || exit 1
 

@@ -31,7 +31,7 @@ target to hit (some are inconsistent, see the end).
 | RealSense D455, 30 Hz | x500_depth OakD-Lite RGB-D, 640x360 @ 10 Hz | may raise resolution for YOLO at range |
 | YOLOv11 | YOLOv11 (`ultralytics`), class `person` | same |
 | GPT-4 (cloud) + Gemma-3 4B (local) | one local vision model, `qwen3-vl:8b` (Ollama) | user decision: local only. Optional extra local tier: `gemma3:4b`, the paper's own local model |
-| Hajj crowd, white ihram | Gazebo Fuel person models, standing and lying | appearance differs; report it |
+| Hajj crowd, white ihram | Gazebo Fuel person models, standing and lying; in `hajj_sar` the same model recoloured white (`ihram_person`) on sand | appearance still differs; report it |
 | Email alert | MCP alert tool to a local mail sink | real message, nowhere external |
 
 Why the model changes: `qwen3:14b` reads text only, and the paper's agentic systems
@@ -141,6 +141,17 @@ VM steps:
 5. `docker compose exec sim python3 -m agentic_uav.experiment.spawn --scene 1`, look at
    the people in Gazebo, then `CAPTURES=captures_hajj scripts/capture_scenes.sh 1` and open
    `experiments/paper/captures_hajj/scene_01/rgb_0.png`.
+6. All 44 scenes: `CAPTURES=captures_hajj scripts/capture_scenes.sh` (resumable). Then
+   analyse and score them apart from the grey-world results:
+   `CAPTURES=captures_hajj RESULTS=results_hajj scripts/rerun_models.sh` (YOLO baseline,
+   `gemma3:4b`, `qwen3-vl:8b-instruct`; re-run to retry any scene whose LLM request
+   failed), and send back `experiments/paper/results_hajj/summary.md`. Figures:
+   `CAPTURES=captures_hajj RESULTS=results_hajj OUT=docs/figures/paper_hajj scripts/paper_figures.sh`.
+
+In any world but `search_and_rescue` the perception layer runs YOLO only (its colour
+classes are tuned to that world's props). A capture that finds the drone airborne but
+not under offboard control (e.g. still on the previous batch's return to launch) takes
+control back with TAKEOFF before flying to the viewpoint.
 
 ## First results (run 1, 2026-11-23)
 

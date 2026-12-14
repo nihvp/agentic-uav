@@ -232,19 +232,30 @@ def main() -> int:
                   "(e.g. --model qwen3-vl:8b-instruct) instead.", file=sys.stderr)
             return 2
 
+    failed = []
     with open(out_path, "a") as out:
         for scene_id, path in todo:
             bgr = cv2.imread(path)
             if bgr is None:
                 print(f"[analyse] scene {scene_id}: cannot read {path}", file=sys.stderr)
+                failed.append(scene_id)
                 continue
-            png = open(path, "rb").read()
+            with open(path, "rb") as f:
+                png = f.read()
             t0 = time.perf_counter()
             dets, yolo_s = yolo.run(bgr)
             rec = {"scene_id": scene_id, "system": a.system, "frame": os.path.relpath(path, a.captures),
                    "yolo": {"model": a.yolo_model, "time_s": round(yolo_s, 4), "detections": dets}}
             if llm:
-                r = llm.run(png, dets)
+                try:
+                    r = llm.run(png, dets)
+                except Exception as e:  # noqa: BLE001 - timeout or server error: leave the scene to a re-run
+                    # Nothing is written, so the scene stays "to do" and a re-run retries it;
+                    # one slow or failed request does not end the batch.
+                    print(f"[analyse] scene {scene_id}: LLM request failed ({type(e).__name__}: {e}); "
+                          "not recorded, re-run to retry", file=sys.stderr)
+                    failed.append(scene_id)
+                    continue
                 parsed = parse_reply(r["raw"])
                 rec["llm"] = {"model": a.model, "temperature": a.temperature, "think": not a.no_think,
                               "parse_ok": parsed is not None,
@@ -259,6 +270,9 @@ def main() -> int:
             print(f"[analyse] scene {scene_id}: {rec['processing_time_s']:.2f} s, YOLO {len(dets)} persons, "
                   f"situation {o['situation']}, actions {o['recommended_actions']}")
     print(f"[analyse] wrote {out_path}")
+    if failed:
+        print(f"[analyse] not analysed: scenes {failed} (re-run the same command to retry them)", file=sys.stderr)
+        return 1
     return 0
 
 

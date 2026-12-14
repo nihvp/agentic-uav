@@ -10,7 +10,6 @@ turn it rotates every detection around the vehicle, so frames are skipped while 
 yaw rate exceeds `max_yaw_rate`.
 """
 
-import numpy as np
 import rclpy
 from cv_bridge import CvBridge
 from rclpy.node import Node

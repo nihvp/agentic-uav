@@ -16,6 +16,7 @@ perception_node:
   ros__parameters:
     # color (HSV blobs matched to the search_and_rescue world) | yolo (YOLOv11 person) |
     # color+yolo | none
+    # agent.launch.py forces yolo in any other world (PX4_GZ_WORLD), e.g. hajj_sar.
     detector: color+yolo
     # Ultralytics weights name (downloaded on first use) or a path under /data.
     yolo.model: yolo11s.pt

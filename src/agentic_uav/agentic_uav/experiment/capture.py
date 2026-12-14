@@ -168,8 +168,13 @@ def capture_scene(node: CaptureNode, scene, root: str, n_frames: int, nav_timeou
         if time.monotonic() > deadline:
             raise RuntimeError("No /action/telemetry: is the action layer running?")
         time.sleep(0.2)
-    if not node.get_telemetry()["in_air"]:
-        print(f"[capture] taking off to {z:.1f} m")
+    t = node.get_telemetry()
+    if t["controller_state"] not in ("HOLDING", "NAVIGATING"):
+        # On the ground, or airborne but not under offboard control (e.g. still returning
+        # from the previous batch's RTL, or after a failsafe): TAKEOFF arms if needed and
+        # takes offboard control back at the current position, then climbs to z.
+        print(f"[capture] {'taking control back' if t['in_air'] else 'taking off'} "
+              f"(state {t['controller_state']}); climbing to {z:.1f} m")
         node.command("TAKEOFF", z)
         wait_takeoff(node.get_telemetry, z, timeout=90.0)
     print(f"[capture] scene {scene.id}: flying to ({x:.2f}, {y:.2f}, {z:.1f}) heading {scene.viewpoint_yaw_deg:.1f} deg")

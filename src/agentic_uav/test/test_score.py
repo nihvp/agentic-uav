@@ -45,6 +45,8 @@ def test_sample_metrics_and_summary():
     s2 = system_summary([ok, alarm, failed])
     assert s2["situation_accuracy"] == (1, 3) and s2["emergency_recall"] == (1, 2) and s2["no_assessment"] == 1
     assert cohens_d([1, 2, 3], [1, 2, 3]) == 0.0
+    # Even sample count: the median is the mean of the two middle values.
+    assert system_summary([dict(ok, time_s=t) for t in (1.0, 2.0, 4.0, 9.0)])["time_median_s"] == 3.0
 
 
 def test_end_to_end_report(tmp_path, monkeypatch, capsys):

@@ -29,6 +29,7 @@ import glob
 import json
 import math
 import os
+import statistics
 import sys
 from itertools import combinations
 from typing import Dict, List, Optional, Sequence, Tuple
@@ -107,7 +108,7 @@ def system_summary(samples: List[dict]) -> dict:
     out = {
         "n": n, "n_emergency": len(emerg), "n_normal": len(normal),
         "time_mean_s": t_mean, "time_sd_s": t_sd,
-        "time_median_s": sorted(s["time_s"] for s in samples)[n // 2] if n else None,
+        "time_median_s": statistics.median(s["time_s"] for s in samples) if n else None,
         "confidence_mean": c_mean, "confidence_sd": c_sd,
         "persons_detected": _rate([s["person_detected"] for s in samples]),
         "arr": _rate([s["arr"] for s in samples]),
